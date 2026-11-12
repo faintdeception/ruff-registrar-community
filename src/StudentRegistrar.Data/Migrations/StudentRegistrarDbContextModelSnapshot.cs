@@ -987,6 +987,30 @@ namespace StudentRegistrar.Data.Migrations
                     b.ToTable("UserProfiles");
                 });
 
+            modelBuilder.Entity("StudentRegistrar.Models.VerifiedStripeCheckoutSession", b =>
+                {
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Subdomain")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<DateTime>("VerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("SessionId");
+
+                    b.ToTable("VerifiedStripeCheckoutSessions");
+                });
+
             modelBuilder.Entity("StudentRegistrar.Models.Course", b =>
                 {
                     b.HasOne("StudentRegistrar.Models.Room", "Room")

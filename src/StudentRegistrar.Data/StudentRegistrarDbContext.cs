@@ -82,6 +82,7 @@ public class StudentRegistrarDbContext : DbContext
     public DbSet<Payment> Payments { get; set; }
     public DbSet<Room> Rooms { get; set; }
     public DbSet<ProcessedStripeWebhookEvent> ProcessedStripeWebhookEvents { get; set; }
+    public DbSet<VerifiedStripeCheckoutSession> VerifiedStripeCheckoutSessions { get; set; }
     public DbSet<TenantSettings> TenantSettings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
