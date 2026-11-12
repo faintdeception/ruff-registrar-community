@@ -18,7 +18,9 @@ public class DemoAccountGuardMiddleware
         "/api/tenant-settings",
         "/api/tenant-home-content",
         "/api/users",
-        "/api/accountholders/bulk-import"
+        "/api/accountholders/bulk-import",
+        "/api/educators/invite",
+        "/api/courseinstructors"
     ];
 
     private const string AllowedUserSyncPath = "/api/users/me/sync";
@@ -54,12 +56,28 @@ public class DemoAccountGuardMiddleware
         }
 
         var path = context.Request.Path.Value?.TrimEnd('/') ?? string.Empty;
-        if (string.Equals(path, AllowedUserSyncPath, StringComparison.OrdinalIgnoreCase))
+        if (HttpMethods.IsPost(context.Request.Method)
+            && string.Equals(path, AllowedUserSyncPath, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        return BlockedPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        if (HttpMethods.IsPost(context.Request.Method)
+            && string.Equals(path, "/api/accountholders", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length >= 4
+            && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(segments[1], "courses", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(segments[3], "instructors", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return BlockedPrefixes.Any(prefix => context.Request.Path.StartsWithSegments(prefix));
     }
 
     private static bool IsDemoAccount(ClaimsPrincipal user, DemoLoginOptions options)

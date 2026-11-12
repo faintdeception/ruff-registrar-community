@@ -2,8 +2,9 @@
 # Prepares a Keycloak realm for the public "click to try" demo login. Idempotent; safe to run daily.
 #
 # - Enables direct access grants on the SPA client (this realm only).
+# - Disables account clients and the UPDATE_PASSWORD action for the entire demo realm.
 # - Disables brute-force protection (the demo password is public; lockouts would be a denial of service).
-# - Creates demo-admin / demo-member if missing (existing users and ids are kept) and resets their password.
+# - Creates demo-admin / demo-member if missing, reconciles credentials and direct realm roles.
 # - Prints each user's Keycloak id. The app database needs a User row with that KeycloakId in the demo
 #   tenant (Administrator / Member) or the API will reject the login.
 #
@@ -56,28 +57,66 @@ if [ "$(echo "$CLIENT" | jq -r .directAccessGrantsEnabled)" != "true" ]; then
   echo "Enabled direct access grants on '$CLIENT_ID'."
 fi
 
-ACCOUNT_CONSOLE=$(api GET "/clients?clientId=account-console" | jq '.[0]')
-if [ "$ACCOUNT_CONSOLE" != "null" ] && [ "$(echo "$ACCOUNT_CONSOLE" | jq -r .enabled)" = "true" ]; then
-  api PUT "/clients/$(echo "$ACCOUNT_CONSOLE" | jq -r .id)" "$(echo "$ACCOUNT_CONSOLE" | jq '.enabled = false')" >/dev/null
-  echo "Disabled 'account-console' client."
+for account_client_id in account-console account; do
+  account_client=$(api GET "/clients?clientId=$account_client_id" | jq '.[0]')
+  [ "$account_client" != "null" ] || { echo "Client '$account_client_id' not found in realm '$REALM'." >&2; exit 1; }
+  if [ "$(echo "$account_client" | jq -r .enabled)" = "true" ]; then
+    api PUT "/clients/$(echo "$account_client" | jq -r .id)" "$(echo "$account_client" | jq '.enabled = false')" >/dev/null
+    echo "Disabled '$account_client_id' client."
+  fi
+done
+
+password_action=$(api GET "/authentication/required-actions/UPDATE_PASSWORD")
+echo "$password_action" | jq -e '.alias == "UPDATE_PASSWORD" and (.enabled | type == "boolean")' >/dev/null || {
+  echo "Invalid UPDATE_PASSWORD action returned for realm '$REALM'." >&2
+  exit 1
+}
+if [ "$(echo "$password_action" | jq -r .enabled)" = "true" ]; then
+  api PUT "/authentication/required-actions/UPDATE_PASSWORD" "$(echo "$password_action" | jq '.enabled = false')" >/dev/null
+  echo "Disabled UPDATE_PASSWORD action in '$REALM'."
 fi
 
 api PUT "" "$(jq -n --arg realm "$REALM" '{realm: $realm, bruteForceProtected: false}')" >/dev/null
 
 setup_user() { # username first last role
-  local username="$1" first="$2" last="$3" role="$4" user_id
-  user_id=$(api GET "/users?username=$username&exact=true" | jq -r '.[0].id // empty')
+  local username="$1" first="$2" last="$3" role="$4" user user_id existing unexpected response status body refresh_token
+  user=$(api GET "/users?username=$username&exact=true" | jq '.[0]')
+  user_id=$(echo "$user" | jq -r '.id // empty')
   if [ -z "$user_id" ]; then
     api POST "/users" "$(jq -n --arg u "$username" --arg f "$first" --arg l "$last" \
       '{username: $u, email: ($u + "@demo.invalid"), firstName: $f, lastName: $l, enabled: true, emailVerified: true}')" >/dev/null
-    user_id=$(api GET "/users?username=$username&exact=true" | jq -r '.[0].id')
+    user=$(api GET "/users?username=$username&exact=true" | jq '.[0]')
+    user_id=$(echo "$user" | jq -r '.id // empty')
     echo "Created $username."
   fi
 
-  api PUT "/users/$user_id/reset-password" \
-    "$(jq -n --arg p "$DEMO_LOGIN_PASSWORD" '{type: "password", value: $p, temporary: false}')" >/dev/null
+  [ -n "$user_id" ] && [ "$(echo "$user" | jq -r '.enabled')" = "true" ] || {
+    echo "Demo user '$username' was not found or is disabled." >&2; return 1;
+  }
+  response=$(curl -sS -X POST "$KEYCLOAK_URL/realms/$REALM/protocol/openid-connect/token" \
+    --data-urlencode "username=$username" --data-urlencode "password=$DEMO_LOGIN_PASSWORD" \
+    --data-urlencode "client_id=$CLIENT_ID" -d "grant_type=password" -w '\n%{http_code}')
+  status=${response##*$'\n'}
+  body=${response%$'\n'*}
+  if [ "$status" = "200" ]; then
+    refresh_token=$(echo "$body" | jq -er '.refresh_token | select(type == "string" and length > 0)')
+    curl -fsS -X POST "$KEYCLOAK_URL/realms/$REALM/protocol/openid-connect/logout" \
+      --data-urlencode "client_id=$CLIENT_ID" --data-urlencode "refresh_token=$refresh_token" >/dev/null
+  elif { [ "$status" = "400" ] || [ "$status" = "401" ]; } && echo "$body" | jq -e '.error == "invalid_grant" and .error_description == "Invalid user credentials"' >/dev/null; then
+    api PUT "/users/$user_id/reset-password" \
+      "$(jq -n --arg p "$DEMO_LOGIN_PASSWORD" '{type: "password", value: $p, temporary: false}')" >/dev/null
+  else
+    echo "Could not verify credentials for '$username' (HTTP $status); refusing to reset." >&2
+    return 1
+  fi
 
-  if ! api GET "/users/$user_id/role-mappings/realm" | jq -e --arg r "$role" 'any(.[]; .name == $r)' >/dev/null; then
+  existing=$(api GET "/users/$user_id/role-mappings/realm")
+  unexpected=$(echo "$existing" | jq -c --arg r "$role" --arg default "default-roles-$REALM" '[.[] | select(.name != $r and .name != $default)]')
+  if [ "$unexpected" != "[]" ]; then
+    api DELETE "/users/$user_id/role-mappings/realm" "$unexpected" >/dev/null
+    echo "Removed unexpected direct realm roles from $username."
+  fi
+  if ! echo "$existing" | jq -e --arg r "$role" 'any(.[]; .name == $r)' >/dev/null; then
     api POST "/users/$user_id/role-mappings/realm" "[$(api GET "/roles/$role" | jq -c '{id, name}')]" >/dev/null
   fi
 

@@ -40,6 +40,12 @@ public class DemoAccountGuardMiddlewareTests
     [InlineData("DELETE", "/api/users/abc")]
     [InlineData("POST", "/api/users/abc/email-change-requests")]
     [InlineData("POST", "/api/AccountHolders/bulk-import")]
+    [InlineData("POST", "/api/AccountHolders")]
+    [InlineData("POST", "/api/educators/invite")]
+    [InlineData("POST", "/api/courseinstructors")]
+    [InlineData("POST", "/api/courses/4c191500-15c7-41b1-b123-a16a1d888db1/instructors")]
+    [InlineData("DELETE", "/api/courses/4c191500-15c7-41b1-b123-a16a1d888db1/instructors/1")]
+    [InlineData("DELETE", "/api/users/me/sync")]
     public void Blocks_SensitiveWrites_ForDemoAccounts(string method, string path)
     {
         Assert.True(DemoAccountGuardMiddleware.IsBlocked(Context(method, path, "demo-admin"), Options()));
@@ -53,6 +59,9 @@ public class DemoAccountGuardMiddlewareTests
     [InlineData("POST", "/api/courses")]
     [InlineData("POST", "/api/enrollments")]
     [InlineData("PUT", "/api/students/abc")]
+    [InlineData("POST", "/api/educators")]
+    [InlineData("POST", "/api/accountholders/me/students")]
+    [InlineData("POST", "/api/tenant-settings-other")]
     public void Allows_NormalUse_ForDemoAccounts(string method, string path)
     {
         Assert.False(DemoAccountGuardMiddleware.IsBlocked(Context(method, path, "demo-admin"), Options()));
@@ -72,5 +81,23 @@ public class DemoAccountGuardMiddlewareTests
         options.Enabled = false;
 
         Assert.False(DemoAccountGuardMiddleware.IsBlocked(Context("POST", "/api/users", "demo-admin"), options));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RejectsEducatorInvitesBeforeTheEndpointRuns()
+    {
+        var context = Context("POST", "/api/educators/invite", "demo-admin");
+        context.Response.Body = new MemoryStream();
+        var endpointCalled = false;
+        var middleware = new DemoAccountGuardMiddleware(_ =>
+        {
+            endpointCalled = true;
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(context, Microsoft.Extensions.Options.Options.Create(Options()));
+
+        Assert.False(endpointCalled);
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
     }
 }

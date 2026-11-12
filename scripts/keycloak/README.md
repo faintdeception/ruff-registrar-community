@@ -133,7 +133,13 @@ One-time wiring:
 3. Set on the API: `DemoLogin__Enabled=true`, `DemoLogin__TenantSubdomain`, `DemoLogin__Admin__Username/Password`, `DemoLogin__Member__Username/Password` (same password as `DEMO_LOGIN_PASSWORD`).
 4. Re-run the script on a schedule (e.g. daily with the reset) to restore passwords if a visitor changes them.
 
-Guardrails: while `DemoLogin:Enabled` is true, the API rejects (403) writes from the demo accounts to `/api/users`, `/api/tenant-billing`, `/api/tenant-payment-connect`, `/api/tenant-stripe-payments`, `/api/tenant-settings`, `/api/tenant-home-content` and `/api/accountholders/bulk-import` (`POST /api/users/me/sync` is allowed). The setup scripts also disable the `account-console` client in the demo realm, so visitors can't change the shared password.
+Guardrails: while `DemoLogin:Enabled` is true, the API rejects (403) writes from demo accounts to `/api/users`, `/api/tenant-billing`, `/api/tenant-payment-connect`, `/api/tenant-stripe-payments`, `/api/tenant-settings`, `/api/tenant-home-content`, `/api/accountholders/bulk-import`, `/api/educators/invite`, and instructor-management routes. It also blocks creating account holders, which creates Keycloak users. `POST /api/users/me/sync` remains allowed.
+
+The scripts disable the `account-console` and `account` clients and the `UPDATE_PASSWORD` action **for the entire realm**. Self-service account management, password changes and first-login password changes are unavailable for every user in that realm; administrators can still reset passwords through the Keycloak admin API. Use a dedicated demo realm only.
+
+The scripts reconcile each demo user's direct realm roles, retaining only the intended application role and the realm's default role. They do not reconcile client roles or composite roles, or revoke existing tokens. Review effective roles and account-management paths in the deployed Keycloak version before enabling public access.
+
+Credential reconciliation first tests the configured password and logs out that temporary test session. If the password already works, it is not reset, allowing repeat runs with `passwordHistory(3)`. If credentials do not match, Keycloak's password policy still applies; a previously used password can be rejected, requiring a new compliant demo password and corresponding API configuration. Other token errors abort instead of triggering a password reset. This has been tested with a disposable Keycloak 26.4 realm, not the staging realm.
 
 For a local Aspire stack, Keycloak is served over HTTPS with a dev certificate (`https://localhost:8080`), so add `-SkipCertificateCheck` to the PowerShell script.
 

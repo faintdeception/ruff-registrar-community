@@ -6,9 +6,9 @@
 
 .DESCRIPTION
     - Enables direct access grants on the SPA client (this realm only).
-    - Disables the account-console client so visitors cannot change the shared password.
+    - Disables account clients and the UPDATE_PASSWORD action for the entire demo realm.
     - Disables brute-force protection, because the demo password is public and lockouts would be a denial of service.
-    - Creates demo-admin / demo-member if missing (existing users and their ids are kept) and resets their password.
+    - Creates demo-admin / demo-member if missing, reconciles credentials and direct realm roles.
     - Prints each user's Keycloak id. The app database needs a User row with that KeycloakId in the demo tenant
       (Administrator / Member) or the API will reject the login.
 
@@ -58,12 +58,24 @@ if (-not $client.directAccessGrantsEnabled) {
     Write-Host "Enabled direct access grants on '$ClientId'."
 }
 
-# Stop visitors from changing the shared demo password via the self-service account console.
-$accountConsole = (Invoke-Admin Get '/clients?clientId=account-console' | ForEach-Object { $_ } | Select-Object -First 1)
-if ($accountConsole -and $accountConsole.enabled) {
-    $accountConsole.enabled = $false
-    Invoke-Admin Put "/clients/$($accountConsole.id)" $accountConsole | Out-Null
-    Write-Host "Disabled 'account-console' client."
+foreach ($accountClientId in @('account-console', 'account')) {
+    $accountClient = (Invoke-Admin Get "/clients?clientId=$accountClientId" | ForEach-Object { $_ } | Select-Object -First 1)
+    if (-not $accountClient) { throw "Client '$accountClientId' not found in realm '$Realm'." }
+    if ($accountClient.enabled) {
+        $accountClient.enabled = $false
+        Invoke-Admin Put "/clients/$($accountClient.id)" $accountClient | Out-Null
+        Write-Host "Disabled '$accountClientId' client."
+    }
+}
+
+$passwordAction = Invoke-Admin Get '/authentication/required-actions/UPDATE_PASSWORD'
+if (-not $passwordAction -or $passwordAction.alias -ne 'UPDATE_PASSWORD' -or $passwordAction.enabled -isnot [bool]) {
+    throw "Invalid UPDATE_PASSWORD action returned for realm '$Realm'."
+}
+if ($passwordAction.enabled) {
+    $passwordAction.enabled = $false
+    Invoke-Admin Put '/authentication/required-actions/UPDATE_PASSWORD' $passwordAction | Out-Null
+    Write-Host "Disabled UPDATE_PASSWORD action in '$Realm'."
 }
 
 Invoke-Admin Put '' @{ realm = $Realm; bruteForceProtected = $false } | Out-Null
@@ -88,11 +100,46 @@ foreach ($account in $accounts) {
         Write-Host "Created $($account.Username)."
     }
 
-    Invoke-Admin Put "/users/$($user.id)/reset-password" @{ type = 'password'; value = $DemoPassword; temporary = $false } | Out-Null
+    if (-not $user -or -not $user.id -or -not $user.enabled) {
+        throw "Demo user '$($account.Username)' was not found or is disabled."
+    }
+
+    $credentialsMatch = $false
+    try {
+        $demoToken = Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/$Realm/protocol/openid-connect/token" `
+            -ContentType 'application/x-www-form-urlencoded' `
+            -Body @{ username = $account.Username; password = $DemoPassword; grant_type = 'password'; client_id = $ClientId }
+        if ([string]::IsNullOrWhiteSpace($demoToken.refresh_token)) {
+            throw "Keycloak did not return a refresh token for '$($account.Username)'."
+        }
+        $credentialsMatch = $true
+    }
+    catch {
+        $details = $_.ErrorDetails.Message
+        $errorResponse = if ($details) { $details | ConvertFrom-Json -ErrorAction SilentlyContinue } else { $null }
+        if ([int]$_.Exception.Response.StatusCode -notin @(400, 401) -or
+            $errorResponse.error -ne 'invalid_grant' -or
+            $errorResponse.error_description -ne 'Invalid user credentials') {
+            throw
+        }
+    }
+    if ($credentialsMatch) {
+        Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/$Realm/protocol/openid-connect/logout" `
+            -ContentType 'application/x-www-form-urlencoded' `
+            -Body @{ client_id = $ClientId; refresh_token = $demoToken.refresh_token } | Out-Null
+    }
+    else {
+        Invoke-Admin Put "/users/$($user.id)/reset-password" @{ type = 'password'; value = $DemoPassword; temporary = $false } | Out-Null
+    }
 
     $role = Invoke-Admin Get "/roles/$($account.Role)"
-    $existing = @(Invoke-Admin Get "/users/$($user.id)/role-mappings/realm" | ForEach-Object { $_ } | ForEach-Object { $_.name })
-    if ($existing -notcontains $role.name) {
+    $existing = @(Invoke-Admin Get "/users/$($user.id)/role-mappings/realm" | ForEach-Object { $_ })
+    $unexpected = @($existing | Where-Object { $_.name -ne $role.name -and $_.name -ne "default-roles-$Realm" })
+    if ($unexpected.Count -gt 0) {
+        Invoke-Admin Delete "/users/$($user.id)/role-mappings/realm" $unexpected | Out-Null
+        Write-Host "Removed unexpected direct realm roles from $($account.Username)."
+    }
+    if ($existing.name -notcontains $role.name) {
         Invoke-Admin Post "/users/$($user.id)/role-mappings/realm" @(@{ id = $role.id; name = $role.name }) | Out-Null
     }
 

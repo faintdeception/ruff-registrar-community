@@ -3,7 +3,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { getKeycloakConfig, getTenantSlugFromPath } from './runtime-env';
 import { buildTenantPath } from './tenant-routing';
-import { clearDemoSession, getStoredDemoSession, revokeDemoSession } from './demo-login';
+import { clearDemoSession, getStoredDemoSession, revokeDemoSession, storeDemoSession } from './demo-login';
 
 interface User {
   id: string;
@@ -91,6 +91,16 @@ const mapUserFromToken = (client: Keycloak): User | null => {
   };
 };
 
+const syncStoredDemoSession = (client: Keycloak): void => {
+  if (getStoredDemoSession() && client.token && client.refreshToken) {
+    storeDemoSession({
+      token: client.token,
+      refreshToken: client.refreshToken,
+      idToken: client.idToken,
+    });
+  }
+};
+
 const ensureKeycloakInitialized = async (): Promise<Keycloak> => {
   const client = getKeycloakClient();
   if (!keycloakInitPromise) {
@@ -127,6 +137,7 @@ const ensureKeycloakInitialized = async (): Promise<Keycloak> => {
   }
 
   await keycloakInitPromise;
+  syncStoredDemoSession(client);
   return client;
 };
 
@@ -159,6 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         client.onAuthRefreshSuccess = () => {
+          syncStoredDemoSession(client);
           setUser(mapUserFromToken(client));
         };
 
