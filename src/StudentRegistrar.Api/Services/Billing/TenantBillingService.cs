@@ -34,6 +34,11 @@ public sealed class TenantBillingService : ITenantBillingService
         var tenantContext = _tenantContextAccessor.TenantContext;
         var isSaaSMode = tenantContext is not null && !tenantContext.IsSelfHostedMode;
 
+        if (DemoTenantSafety.IsDemoTenant(tenant.Subdomain))
+        {
+            return CreateStatus(tenant, isSaaSMode, canManageBilling: false, canUndoCancellation: false, unavailableReason: DemoTenantSafety.StripeUnavailableMessage);
+        }
+
         if (tenantContext is null || tenantContext.IsSelfHostedMode)
         {
             return CreateStatus(tenant, isSaaSMode, canManageBilling: false, canUndoCancellation: false, unavailableReason: "Billing is managed outside this deployment.");
@@ -75,6 +80,7 @@ public sealed class TenantBillingService : ITenantBillingService
         }
 
         var tenant = await GetCurrentTenantAsync(cancellationToken);
+        DemoTenantSafety.ThrowIfStripeDisabled(tenant.Subdomain);
 
         if (tenant.OffboardingStatus == TenantOffboardingStatus.CancellationScheduled && tenant.AccessEndsAtUtc.HasValue)
         {
@@ -140,6 +146,7 @@ public sealed class TenantBillingService : ITenantBillingService
         }
 
         var tenant = await GetCurrentTenantAsync(cancellationToken);
+        DemoTenantSafety.ThrowIfStripeDisabled(tenant.Subdomain);
 
         if (!CanUndoCancellation(tenant))
         {

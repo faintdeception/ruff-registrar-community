@@ -56,6 +56,7 @@ public sealed class TenantStripePaymentService : ITenantStripePaymentService
         CancellationToken cancellationToken = default)
     {
         var tenant = await GetCurrentTenantAsync(cancellationToken);
+        DemoTenantSafety.ThrowIfStripeDisabled(tenant.Subdomain);
         EnsureConnectReadyForCollection(tenant);
 
         var accountHolder = await _dbContext.AccountHolders

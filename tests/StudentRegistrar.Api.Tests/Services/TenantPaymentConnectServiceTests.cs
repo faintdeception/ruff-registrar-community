@@ -13,6 +13,27 @@ namespace StudentRegistrar.Api.Tests.Services;
 
 public class TenantPaymentConnectServiceTests
 {
+    [Theory]
+    [InlineData("dreampipe-studios")]
+    [InlineData("live-demo-stg")]
+    public async Task DemoTenant_ConnectIsUnavailableEvenWithExistingAccount(string subdomain)
+    {
+        await using var dbContext = CreateDbContext();
+        var tenant = SeedTenant(dbContext, t =>
+        {
+            t.Subdomain = subdomain;
+            t.StripeConnectAccountId = "acct_existing";
+        });
+        var accessor = new TenantContextAccessor { TenantContext = TenantContext.ForSaaS(tenant) };
+        var service = CreateService(dbContext, accessor, stripeKey: "sk_test_fake");
+
+        var status = await service.RefreshStatusAsync();
+        Assert.False(status.IsAvailable);
+        Assert.Equal(DemoTenantSafety.StripeUnavailableMessage, status.UnavailableReason);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateOnboardingLinkAsync());
+        Assert.Equal(DemoTenantSafety.StripeUnavailableMessage, error.Message);
+    }
+
     // ──────────────────────────────────────────────
     //  GetStatusAsync — availability gate checks
     // ──────────────────────────────────────────────

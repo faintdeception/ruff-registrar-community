@@ -180,6 +180,12 @@ public sealed class TenantPaymentConnectService : ITenantPaymentConnectService
 
     private bool CanUseTenantConnect(ITenantContext? tenantContext, Tenant tenant, out string? reason)
     {
+        if (DemoTenantSafety.IsDemoTenant(tenant.Subdomain))
+        {
+            reason = DemoTenantSafety.StripeUnavailableMessage;
+            return false;
+        }
+
         if (tenantContext is null || tenantContext.IsSelfHostedMode)
         {
             reason = "Tenant-owned Stripe Connect is available in SaaS deployments only.";

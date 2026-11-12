@@ -19,6 +19,25 @@ namespace StudentRegistrar.Api.Tests.Services;
 
 public class TenantStripePaymentServiceTests
 {
+    [Theory]
+    [InlineData("dreampipe-studios")]
+    [InlineData("live-demo-stg")]
+    public async Task CreateCheckoutSessionAsync_DemoTenant_DoesNotCreatePaymentOrCallStripe(string subdomain)
+    {
+        await using var db = CreateDbContext();
+        var tenant = SeedTenant(db, t => t.Subdomain = subdomain);
+        var accountHolder = SeedAccountHolder(db, tenant.Id);
+        var gateway = new Mock<ITenantStripePaymentGateway>(MockBehavior.Strict);
+        var service = CreateService(db, tenant, gateway.Object);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.CreateCheckoutSessionAsync(BuildCheckoutRequest(accountHolder.Id)));
+
+        Assert.Equal(DemoTenantSafety.StripeUnavailableMessage, error.Message);
+        Assert.Empty(await db.Payments.ToListAsync());
+        gateway.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task CreateCheckoutSessionAsync_WhenConnectNotReady_ThrowsInvalidOperationException()
     {

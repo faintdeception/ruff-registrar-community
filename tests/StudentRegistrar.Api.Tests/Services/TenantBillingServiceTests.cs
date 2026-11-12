@@ -12,6 +12,25 @@ namespace StudentRegistrar.Api.Tests.Services;
 
 public class TenantBillingServiceTests
 {
+    [Theory]
+    [InlineData("dreampipe-studios")]
+    [InlineData("live-demo-stg")]
+    public async Task DemoTenant_BillingOperationsNeverCallStripe(string subdomain)
+    {
+        await using var dbContext = CreateDbContext();
+        var tenant = SeedTenant(dbContext, t => t.Subdomain = subdomain);
+        var accessor = new TenantContextAccessor { TenantContext = TenantContext.ForSaaS(tenant) };
+        var gateway = new Mock<ITenantStripeBillingGateway>(MockBehavior.Strict);
+        var service = CreateService(dbContext, accessor, gateway.Object);
+
+        var status = await service.GetCurrentBillingAsync();
+        Assert.False(status.CanManageBilling);
+        Assert.Equal(DemoTenantSafety.StripeUnavailableMessage, status.UnavailableReason);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ScheduleCancellationAtPeriodEndAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UndoScheduledCancellationAsync());
+        gateway.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task GetCurrentBillingAsync_WhenSelfHosted_ReturnsUnavailableStatus()
     {
