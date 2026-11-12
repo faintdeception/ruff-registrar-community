@@ -8,9 +8,9 @@
     - Enables direct access grants on the SPA client (this realm only).
     - Disables account clients and the UPDATE_PASSWORD action for the entire demo realm.
     - Disables brute-force protection, because the demo password is public and lockouts would be a denial of service.
-    - Creates demo-admin / demo-member if missing, reconciles credentials and direct realm roles.
-    - Prints each user's Keycloak id. The app database needs a User row with that KeycloakId in the demo tenant
-      (Administrator / Member) or the API will reject the login.
+    - Disables and logs out any existing demo-admin account.
+    - Creates demo-member if missing and reconciles its credentials and direct realm roles.
+    - Prints the member's Keycloak id for the corresponding app database User row.
 
     Only run this against the demo tenant's realm. Never against a real organization's realm.
 #>
@@ -49,7 +49,20 @@ function Invoke-Admin {
     Invoke-RestMethod @parameters
 }
 
-# SPA client: allow the password grant used by the demo buttons.
+$legacyAdmins = @(Invoke-Admin Get '/users?username=demo-admin&exact=true' | ForEach-Object { $_ })
+if ($legacyAdmins.Count -gt 1) { throw "Multiple demo-admin accounts found in realm '$Realm'." }
+if ($legacyAdmins.Count -eq 1) {
+    $legacyAdmin = $legacyAdmins[0]
+    if (-not $legacyAdmin.id) { throw 'The demo-admin account has no Keycloak ID.' }
+    if ($legacyAdmin.enabled) {
+        $legacyAdmin.enabled = $false
+        Invoke-Admin Put "/users/$($legacyAdmin.id)" $legacyAdmin | Out-Null
+    }
+    Invoke-Admin Post "/users/$($legacyAdmin.id)/logout" | Out-Null
+    Write-Host 'Disabled demo-admin and logged out its sessions.'
+}
+
+# SPA client: allow the password grant used by the demo button.
 $client = (Invoke-Admin Get "/clients?clientId=$ClientId" | ForEach-Object { $_ } | Select-Object -First 1)
 if (-not $client) { throw "Client '$ClientId' not found in realm '$Realm'." }
 if (-not $client.directAccessGrantsEnabled) {
@@ -81,7 +94,6 @@ if ($passwordAction.enabled) {
 Invoke-Admin Put '' @{ realm = $Realm; bruteForceProtected = $false } | Out-Null
 
 $accounts = @(
-    @{ Username = 'demo-admin';  First = 'Demo'; Last = 'Organizer'; Role = 'Administrator' },
     @{ Username = 'demo-member'; First = 'Demo'; Last = 'Family';    Role = 'Member' }
 )
 

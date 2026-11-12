@@ -57,14 +57,14 @@ public class DemoLoginControllerTests
     }
 
     [Fact]
-    public async Task Get_ReturnsBothAccounts_ForDemoTenant()
+    public async Task Get_ReturnsOnlyMember_ForDemoTenant()
     {
         var result = await CreateController(EnabledOptions(), "Dreampipe-Studios").Get();
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var payload = Assert.IsType<DemoLoginResponse>(ok.Value);
-        Assert.Equal(["admin", "member"], payload.Accounts.Select(a => a.Role));
-        Assert.Equal("demo-admin", payload.Accounts[0].Username);
+        Assert.Equal(["member"], payload.Accounts.Select(a => a.Role));
+        Assert.Equal("demo-member", payload.Accounts[0].Username);
     }
 
     [Fact]
@@ -106,15 +106,34 @@ public class DemoLoginControllerTests
     }
 
     [Fact]
-    public async Task Get_OmitsIncompleteAccounts()
+    public async Task Get_ReturnsNotFound_WhenMemberIsIncomplete()
     {
         var options = EnabledOptions();
         options.Member.Password = null;
 
         var result = await CreateController(options, "dreampipe-studios").Get();
 
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        var payload = Assert.IsType<DemoLoginResponse>(ok.Value);
-        Assert.Equal(["admin"], payload.Accounts.Select(a => a.Role));
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Theory]
+    [InlineData("demo-admin")]
+    [InlineData("DEMO-ADMIN")]
+    public async Task Get_RejectsAdminUsernameConfiguredAsMember(string username)
+    {
+        var options = EnabledOptions();
+        options.Member.Username = username;
+        var result = await CreateController(options, "dreampipe-studios").Get();
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Get_RejectsConfiguredLegacyAdminAsMember()
+    {
+        var options = EnabledOptions();
+        options.Admin.Username = "legacy-organizer";
+        options.Member.Username = "LEGACY-ORGANIZER";
+        var result = await CreateController(options, "dreampipe-studios").Get();
+        Assert.IsType<NotFoundResult>(result.Result);
     }
 }

@@ -49,12 +49,10 @@ public class DemoLoginController : ControllerBase
         }
 
         var accounts = new List<DemoLoginAccount>();
-        if (options.Admin.IsComplete)
-        {
-            accounts.Add(new DemoLoginAccount("admin", options.Admin.Username!, options.Admin.Password!));
-        }
-
-        if (options.Member.IsComplete)
+        if (options.Member.IsComplete
+            && string.Equals(options.Member.Username, "demo-member", StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrWhiteSpace(options.Admin.Username)
+                || !string.Equals(options.Member.Username, options.Admin.Username, StringComparison.OrdinalIgnoreCase)))
         {
             accounts.Add(new DemoLoginAccount("member", options.Member.Username!, options.Member.Password!));
         }

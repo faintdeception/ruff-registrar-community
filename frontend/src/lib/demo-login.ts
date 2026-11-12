@@ -1,6 +1,6 @@
 import { getApiBaseUrl, getKeycloakConfig, getTenantSlugFromPath } from './runtime-env';
 
-export type DemoRole = 'admin' | 'member';
+export type DemoRole = 'member';
 
 export interface DemoAccount {
   role: DemoRole;
@@ -31,7 +31,7 @@ export const fetchDemoAccounts = async (): Promise<DemoAccount[]> => {
     }
 
     const payload = (await response.json()) as { accounts?: DemoAccount[] };
-    return payload.accounts ?? [];
+    return (payload.accounts ?? []).filter((account) => account.role === 'member');
   } catch {
     return [];
   }

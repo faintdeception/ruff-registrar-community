@@ -15,6 +15,7 @@ public class DemoAccountGuardMiddleware
         "/api/tenant-billing",
         "/api/tenant-payment-connect",
         "/api/tenant-stripe-payments",
+        "/api/payments",
         "/api/tenant-settings",
         "/api/tenant-home-content",
         "/api/users",
@@ -46,6 +47,12 @@ public class DemoAccountGuardMiddleware
 
     public static bool IsBlocked(HttpContext context, DemoLoginOptions options)
     {
+        if (options.Enabled && IsDemoAccount(context.User, options)
+            && (context.User.IsInRole("Administrator") || context.User.IsInRole("Educator") || context.User.IsInRole("Instructor")))
+        {
+            return true;
+        }
+
         if (!options.Enabled
             || HttpMethods.IsGet(context.Request.Method)
             || HttpMethods.IsHead(context.Request.Method)

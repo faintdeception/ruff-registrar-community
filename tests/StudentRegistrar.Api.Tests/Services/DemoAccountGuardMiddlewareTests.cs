@@ -34,6 +34,9 @@ public class DemoAccountGuardMiddlewareTests
     [InlineData("PUT", "/api/tenant-settings/initial-invite-password")]
     [InlineData("POST", "/api/tenant-payment-connect/onboarding-link")]
     [InlineData("POST", "/api/tenant-stripe-payments/checkout-session")]
+    [InlineData("POST", "/api/payments")]
+    [InlineData("PUT", "/api/payments/abc")]
+    [InlineData("DELETE", "/api/payments/abc")]
     [InlineData("PUT", "/api/tenant-home-content")]
     [InlineData("POST", "/api/users")]
     [InlineData("PUT", "/api/users/abc")]
@@ -72,6 +75,17 @@ public class DemoAccountGuardMiddlewareTests
     {
         Assert.False(DemoAccountGuardMiddleware.IsBlocked(Context("POST", "/api/users", "real-admin"), Options()));
         Assert.False(DemoAccountGuardMiddleware.IsBlocked(Context("POST", "/api/users", null), Options()));
+    }
+
+    [Theory]
+    [InlineData("Administrator")]
+    [InlineData("Educator")]
+    [InlineData("Instructor")]
+    public void Blocks_ElevatedDemoAccount_OnReadsAndWrites(string role)
+    {
+        var context = Context("GET", "/api/courses", "demo-member");
+        ((ClaimsIdentity)context.User.Identity!).AddClaim(new Claim(ClaimTypes.Role, role));
+        Assert.True(DemoAccountGuardMiddleware.IsBlocked(context, Options()));
     }
 
     [Fact]

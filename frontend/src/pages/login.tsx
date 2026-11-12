@@ -173,9 +173,7 @@ export default function Login() {
                   >
                     {demoLoadingRole === account.role
                       ? 'Starting demo...'
-                      : account.role === 'admin'
-                        ? 'Try as an organizer (admin)'
-                        : 'Try as a family member'}
+                      : 'Try as a family member'}
                   </button>
                 ))}
               </div>

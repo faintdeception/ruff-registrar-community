@@ -120,7 +120,7 @@ For the browser E2E suite, prefer the testing setup scripts because they create 
 
 ## Public demo "click to try" login
 
-`setup-demo-login.ps1` / `setup-demo-login.sh` (the `.sh` needs `curl` and `jq`) prepare a **demo-only** realm for the one-click login buttons: they enable direct grants on `student-registrar-spa`, disable brute-force protection, and create/reset `demo-admin` (Administrator) and `demo-member` (Member) with a shared, public password. Never run them against a real organization's realm.
+`setup-demo-login.ps1` / `setup-demo-login.sh` (the `.sh` needs `curl` and `jq`) prepare a **demo-only** realm for a one-click member login. They disable and log out an existing `demo-admin`, enable direct grants on `student-registrar-spa`, disable brute-force protection, and reconcile `demo-member` with a public password. They do not create an administrator. Never run them against a real organization's realm.
 
 ```powershell
 $env:KEYCLOAK_ADMIN_PASSWORD = '...'; $env:DEMO_LOGIN_PASSWORD = '...'
@@ -129,15 +129,15 @@ $env:KEYCLOAK_ADMIN_PASSWORD = '...'; $env:DEMO_LOGIN_PASSWORD = '...'
 
 One-time wiring:
 1. Run the script and note the printed `KeycloakId` values.
-2. Insert matching `Users` rows (KeycloakId, demo tenant, role Administrator / Member) in the demo tenant, then re-run the DemoReset `snapshot` so resets keep them.
-3. Set on the API: `DemoLogin__Enabled=true`, `DemoLogin__TenantSubdomain`, `DemoLogin__Admin__Username/Password`, `DemoLogin__Member__Username/Password` (same password as `DEMO_LOGIN_PASSWORD`).
-4. Re-run the script on a schedule (e.g. daily with the reset) to restore passwords if a visitor changes them.
+2. Insert a matching member `Users` row, then capture a baseline only after reviewing reset safety.
+3. Set on the API: `DemoLogin__Enabled=true`, `DemoLogin__TenantSubdomain`, `DemoLogin__Member__Username=demo-member`, and `DemoLogin__Member__Password` (same password as `DEMO_LOGIN_PASSWORD`).
+4. Verify the account and effective roles before enabling the login; scheduling remains future work.
 
-Guardrails: while `DemoLogin:Enabled` is true, the API rejects (403) writes from demo accounts to `/api/users`, `/api/tenant-billing`, `/api/tenant-payment-connect`, `/api/tenant-stripe-payments`, `/api/tenant-settings`, `/api/tenant-home-content`, `/api/accountholders/bulk-import`, `/api/educators/invite`, and instructor-management routes. It also blocks creating account holders, which creates Keycloak users. `POST /api/users/me/sync` remains allowed.
+Guardrails: while `DemoLogin:Enabled` is true, the API rejects sensitive writes, including `/api/payments`, and rejects all requests from demo accounts bearing an Administrator, Educator, or Instructor role. `POST /api/users/me/sync` remains allowed for a non-elevated member.
 
 The scripts disable the `account-console` and `account` clients and the `UPDATE_PASSWORD` action **for the entire realm**. Self-service account management, password changes and first-login password changes are unavailable for every user in that realm; administrators can still reset passwords through the Keycloak admin API. Use a dedicated demo realm only.
 
-The scripts reconcile each demo user's direct realm roles, retaining only the intended application role and the realm's default role. They do not reconcile client roles or composite roles, or revoke existing tokens. Review effective roles and account-management paths in the deployed Keycloak version before enabling public access.
+The scripts reconcile the demo member's direct realm roles, retaining only the Member role and the realm's default role. They do not reconcile client roles or composite roles. They disable and log out the specifically named `demo-admin`; they do not discover differently named legacy public administrators. Review effective roles and disable any such legacy accounts before enabling public access. Keycloak logout does not necessarily invalidate already-issued JWT access tokens; the user has indicated no existing demo-admin sessions are expected, but verify this operationally before rollout.
 
 Credential reconciliation first tests the configured password and logs out that temporary test session. If the password already works, it is not reset, allowing repeat runs with `passwordHistory(3)`. If credentials do not match, Keycloak's password policy still applies; a previously used password can be rejected, requiring a new compliant demo password and corresponding API configuration. Other token errors abort instead of triggering a password reset. This has been tested with a disposable Keycloak 26.4 realm, not the staging realm.
 

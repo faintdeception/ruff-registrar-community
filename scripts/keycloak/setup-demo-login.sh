@@ -4,9 +4,9 @@
 # - Enables direct access grants on the SPA client (this realm only).
 # - Disables account clients and the UPDATE_PASSWORD action for the entire demo realm.
 # - Disables brute-force protection (the demo password is public; lockouts would be a denial of service).
-# - Creates demo-admin / demo-member if missing, reconciles credentials and direct realm roles.
-# - Prints each user's Keycloak id. The app database needs a User row with that KeycloakId in the demo
-#   tenant (Administrator / Member) or the API will reject the login.
+# - Disables and logs out any existing demo-admin account.
+# - Creates demo-member if missing, reconciles credentials and direct realm roles.
+# - Prints the member's Keycloak id for the corresponding app database User row.
 #
 # Only run this against the demo tenant's realm. Never against a real organization's realm.
 #
@@ -49,6 +49,18 @@ api() { # method path [json-body]
     curl -fsS -X "$method" "$ADMIN_API$path" -H "Authorization: Bearer $TOKEN"
   fi
 }
+
+legacy_admins=$(api GET '/users?username=demo-admin&exact=true')
+[ "$(echo "$legacy_admins" | jq 'length')" -le 1 ] || { echo "Multiple demo-admin accounts found in '$REALM'." >&2; exit 1; }
+legacy_admin=$(echo "$legacy_admins" | jq '.[0]')
+if [ "$legacy_admin" != "null" ]; then
+  legacy_admin_id=$(echo "$legacy_admin" | jq -er '.id | select(type == "string" and length > 0)')
+  if [ "$(echo "$legacy_admin" | jq -r '.enabled')" = "true" ]; then
+    api PUT "/users/$legacy_admin_id" "$(echo "$legacy_admin" | jq '.enabled = false')" >/dev/null
+  fi
+  api POST "/users/$legacy_admin_id/logout" >/dev/null
+  echo "Disabled demo-admin and logged out its sessions."
+fi
 
 CLIENT=$(api GET "/clients?clientId=$CLIENT_ID" | jq '.[0]')
 [ "$CLIENT" != "null" ] || { echo "Client '$CLIENT_ID' not found in realm '$REALM'." >&2; exit 1; }
@@ -123,7 +135,6 @@ setup_user() { # username first last role
   echo "$username  role=$role  KeycloakId=$user_id"
 }
 
-setup_user demo-admin Demo Organizer Administrator
 setup_user demo-member Demo Family Member
 
 echo "Done. Ensure the app database has User rows with these KeycloakIds in the demo tenant."
