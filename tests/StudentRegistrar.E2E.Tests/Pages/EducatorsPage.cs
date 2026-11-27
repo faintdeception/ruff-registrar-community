@@ -12,6 +12,7 @@ public sealed class EducatorsPage
     {
         _driver = driver;
         _wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
+        _wait.IgnoreExceptionTypes(typeof(NoSuchElementException), typeof(StaleElementReferenceException));
     }
 
     public void NavigateToEducators(string baseUrl)
