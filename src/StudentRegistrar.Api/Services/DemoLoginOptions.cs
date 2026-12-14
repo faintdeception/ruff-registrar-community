@@ -1,4 +1,19 @@
+using Microsoft.Extensions.Options;
+using StudentRegistrar.Models;
+
 namespace StudentRegistrar.Api.Services;
+
+public static class DemoLoginOptionsRegistration
+{
+    public static OptionsBuilder<DemoLoginOptions> AddDemoLoginOptions(
+        this IServiceCollection services, IConfiguration configuration) =>
+        services.AddOptions<DemoLoginOptions>()
+            .Bind(configuration.GetSection(DemoLoginOptions.SectionName))
+            .Validate(
+                options => !options.Enabled || DemoTenantSafety.IsDemoTenant(options.TenantSubdomain),
+                "DemoLogin:TenantSubdomain must identify a Stripe-protected demo tenant when demo login is enabled.")
+            .ValidateOnStart();
+}
 
 /// <summary>
 /// Configuration for the public "click to try" demo login. Disabled unless explicitly enabled
