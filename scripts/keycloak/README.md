@@ -133,6 +133,8 @@ One-time wiring:
 3. Set on the API: `DemoLogin__Enabled=true`, `DemoLogin__TenantSubdomain`, `DemoLogin__Member__Username=demo-member`, and `DemoLogin__Member__Password` (same password as `DEMO_LOGIN_PASSWORD`).
 4. Verify the account and effective roles before enabling the login; scheduling remains future work.
 
+When demo login is enabled, API startup requires the configured tenant subdomain to be protected by `DemoTenantSafety` (`dreampipe-studios` or `live-demo-stg`). To use a different demo tenant, add its slug to that shared Stripe safety policy and test the payment paths before enabling login.
+
 Guardrails: while `DemoLogin:Enabled` is true, the API rejects sensitive writes, including `/api/payments`, and rejects all requests from demo accounts bearing an Administrator, Educator, or Instructor role. `POST /api/users/me/sync` remains allowed for a non-elevated member.
 
 The scripts disable the `account-console` and `account` clients and the `UPDATE_PASSWORD` action **for the entire realm**. Self-service account management, password changes and first-login password changes are unavailable for every user in that realm; administrators can still reset passwords through the Keycloak admin API. Use a dedicated demo realm only.
