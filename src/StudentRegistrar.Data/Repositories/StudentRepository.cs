@@ -72,7 +72,22 @@ public class StudentRepository : IStudentRepository
             return false;
 
         _context.Students.Remove(student);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException ex) when (
+            ex.Entries.Count == 1 && ReferenceEquals(ex.Entries[0].Entity, student))
+        {
+            if (_context.ChangeTracker.Entries().Any(entry =>
+                    !ReferenceEquals(entry.Entity, student) &&
+                    entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted) ||
+                await _context.Students.AsNoTracking().AnyAsync(s => s.Id == id))
+                throw;
+
+            _context.Entry(student).State = EntityState.Detached;
+            return false;
+        }
         
         return true;
     }
