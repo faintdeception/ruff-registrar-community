@@ -34,6 +34,17 @@ public class PublicCoursesTests : BaseTest
     }
 
     [Fact]
+    public void Guest_Should_See_Not_Found_For_Unknown_Course()
+    {
+        NavigateToUrl(BaseUrl + "/courses/" + Guid.NewGuid());
+
+        WaitUntil(d => d.FindElements(OpenQA.Selenium.By.CssSelector("[data-testid='course-details-error']")).Any(e => e.Displayed), 20);
+
+        Assert.DoesNotContain("/login", Driver.Url);
+        Assert.Contains("Course not found", Driver.PageSource);
+    }
+
+    [Fact]
     public void Guest_Should_See_Courses_List_If_Data_Exists()
     {
         // Navigate

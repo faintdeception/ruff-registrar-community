@@ -196,6 +196,24 @@ public class CoursesPage
         return FindSignupButton(courseName, requireEnabled: false).Text.Trim();
     }
 
+    public void OpenCourseDetails(string courseName)
+    {
+        var slug = ToSlug(courseName);
+        SafeClick(By.CssSelector($"[data-testid='course-details-{slug}']"));
+        _wait.Until(d => d.FindElements(By.CssSelector("[data-testid='course-details-page']")).Any(e => e.Displayed));
+    }
+
+    public string GetCourseDetailsText(string testId)
+    {
+        return _driver.FindElement(By.CssSelector($"[data-testid='{testId}']")).Text.Trim();
+    }
+
+    public void ClickBackToCourses()
+    {
+        SafeClick(By.CssSelector("[data-testid='back-to-courses']"));
+        _wait.Until(d => d.Url.TrimEnd('/').EndsWith("/courses", StringComparison.OrdinalIgnoreCase));
+    }
+
     public void OpenSignup(string courseName)
     {
         SafeClick(FindSignupButton(courseName, requireEnabled: true));
