@@ -1515,9 +1515,13 @@ export default function CoursesPage() {
 
                     {/* Actions */}
                     <div className="flex space-x-2">
-                      <button className="flex-1 btn btn-secondary text-sm py-2">
+                      <Link
+                        href={tenantPath(`/courses/${course.id}`)}
+                        data-testid={`course-details-${course.name.replace(/\s+/g, '-').toLowerCase()}`}
+                        className="flex-1 btn btn-secondary text-sm py-2 text-center"
+                      >
                         View Details
-                      </button>
+                      </Link>
                       {canSignUpForCourses && !isAdmin && (
                         <button
                           data-testid={`course-signup-${course.name.replace(/\s+/g, '-').toLowerCase()}`}

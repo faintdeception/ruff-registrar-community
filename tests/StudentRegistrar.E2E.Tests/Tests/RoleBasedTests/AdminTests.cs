@@ -930,6 +930,51 @@ public class AdminTests : BaseTest
         Assert.True(coursesPage.IsCreateFormVisible());
     }
 
+    [Fact]
+    public void Admin_Should_View_Course_Details_Page()
+    {
+        LoginAsAdmin();
+        var semestersPage = new SemestersPage(Driver);
+        semestersPage.NavigateToSemesters();
+
+        var timestamp = DateTime.Now.ToString("yyyyMMddHHmmss");
+        var semesterName = $"Course Details Semester {timestamp}";
+        var courseName = $"Details Course {timestamp}";
+        var courseCode = $"DET{timestamp.Substring(8)}";
+        var description = "Course used to verify the course details page.";
+
+        semestersPage.ClickCreateSemester();
+        semestersPage.WaitForModalToOpen();
+        semestersPage.FillSemesterForm(
+            name: semesterName,
+            code: $"CDS{timestamp.Substring(8)}",
+            startDate: new DateTime(2025, 9, 1),
+            endDate: new DateTime(2025, 12, 20),
+            regStartDate: new DateTime(2025, 7, 15),
+            regEndDate: new DateTime(2025, 8, 25),
+            isActive: true
+        );
+        semestersPage.SaveSemester();
+        WaitUntil(d => semestersPage.IsSemesterVisible(semesterName) || semestersPage.IsErrorDisplayed());
+
+        var coursesPage = new CoursesPage(Driver);
+        coursesPage.NavigateToCourses();
+        coursesPage.SelectSemester(semesterName);
+        coursesPage.CreateCourse(courseName, courseCode, "All Ages", 12, 75.00m, "MW 10:00", description);
+
+        coursesPage.OpenCourseDetails(courseName);
+
+        Assert.Matches(@"/courses/[0-9a-fA-F-]{36}$", Driver.Url);
+        Assert.Equal(courseName, coursesPage.GetCourseDetailsText("course-details-name"));
+        Assert.Equal(courseCode, coursesPage.GetCourseDetailsText("course-details-code"));
+        Assert.Equal(description, coursesPage.GetCourseDetailsText("course-details-description"));
+        Assert.Contains("$75.00", coursesPage.GetCourseDetailsText("course-details-fee"));
+        Assert.Contains("0 / 12", coursesPage.GetCourseDetailsText("course-details-enrollment"));
+
+        coursesPage.ClickBackToCourses();
+        Assert.True(coursesPage.IsOnCoursesPage());
+    }
+
     #region Helper Methods
 
     private void LoginAsAdmin()
